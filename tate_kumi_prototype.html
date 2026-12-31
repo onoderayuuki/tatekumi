@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>縦組メモ — 縦書き組版エディタ（プロトタイプ）</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: var(--app-height, 100dvh);
+      overflow: hidden;
+      background: var(--background);
+      color: var(--foreground);
+    }
+
+    .topbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 44px;
+      padding: 0 10px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .doc-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      line-height: 1.15;
+    }
+
+    .doc-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 36vw;
+    }
+
+    .doc-stats {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--foreground);
+      cursor: pointer;
+      padding: 0;
+      flex: 0 0 auto;
+    }
+    .icon-btn:hover { background: var(--secondary); }
+
+    .segmented {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--background);
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .seg-btn.is-active {
+      background: var(--card);
+      color: #b84a39;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    }
+
+    .workspace {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .preview-pane {
+      flex: 0 0 var(--preview-ratio, 50%);
+      display: flex;
+      flex-direction: column;
+      min-height: 110px;
+      min-width: 0;
+      background: var(--background);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .preview-stage {
+      flex: 1 1 auto;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: pan-y;
+    }
+
+    .page-transform {
+      position: relative;
+      transform-origin: center center;
+      will-change: transform;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .page-transform.is-instant { transition: none; }
+
+    .preview-footer {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      height: 34px;
+      padding: 0 10px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .pager-btn {
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pager-btn:disabled { opacity: 0.35; cursor: default; }
+
+    .follow-chip {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted-foreground);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .follow-chip.is-active {
+      border-color: #b84a39;
+      color: #b84a39;
+      background: rgba(184, 74, 57, 0.12);
+    }
+
+    .page-indicator {
+      font-variant-numeric: tabular-nums;
+      color: var(--muted-foreground);
+      font-weight: 600;
+      white-space: nowrap;
+      font-size: 11.5px;
+    }
+
+    .splitter {
+      flex: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      cursor: row-resize;
+      touch-action: none;
+      z-index: 10;
+    }
+    .splitter-grip {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border);
+    }
+
+    .editor-pane {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 110px;
+      min-width: 0;
+      background: var(--card);
+      overflow: hidden;
+    }
+
+    .assist-bar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 8px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      background: var(--background);
+      border-bottom: 1px solid var(--border);
+    }
+    .assist-bar::-webkit-scrollbar { display: none; }
+
+    .tool-btn {
+      flex: 0 0 auto;
+      height: 30px;
+      min-width: 36px;
+      padding: 0 9px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--card);
+      color: var(--foreground);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tool-btn:active { opacity: 0.75; }
+    .tool-btn-accent {
+      border-color: #b84a39;
+      color: #b84a39;
+      background: rgba(184, 74, 57, 0.1);
+    }
+    .tool-sep {
+      flex: 0 0 1px;
+      height: 18px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    .editor-textarea {
+      flex: 1 1 auto;
+      width: 100%;
+      min-height: 0;
+      border: 0;
+      outline: 0;
+      resize: none;
+      padding: 12px 14px;
+      background: var(--card);
+      color: var(--foreground);
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Meiryo", sans-serif;
+      font-size: 15px;
+      line-height: 1.75;
+      overflow-y: auto;
+    }
+
+    .editor-status {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 24px;
+      padding: 0 12px;
+      background: var(--background);
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (min-width: 760px) {
+      .workspace { flex-direction: row-reverse; }
+      .preview-pane { flex: 0 0 var(--preview-ratio, 52%); min-height: 0; min-width: 240px; }
+      .editor-pane { min-height: 0; min-width: 260px; }
+      .splitter {
+        flex: 0 0 10px;
+        border-top: 0;
+        border-bottom: 0;
+        border-left: 1px solid var(--border);
+        border-right: 1px solid var(--border);
+        cursor: col-resize;
+      }
+      .splitter-grip { width: 4px; height: 40px; }
+      .doc-title { max-width: 280px; }
+      .assist-bar { flex-wrap: wrap; }
+    }
+
+    /* Authentic physical bunko paper sheet */
+    .paper-page {
+      position: relative;
+      background: #fdfbf6;
+      color: #1d1b18;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.1);
+      overflow: hidden;
+      box-sizing: content-box;
+    }
+
+    .paper-trim-box {
+      position: absolute;
+      pointer-events: none;
+      border: 1px dashed rgba(45, 110, 160, 0.42);
+      z-index: 4;
+    }
+
+    .paper-guide-box {
+      position: absolute;
+      pointer-events: none;
+      border: 1px dashed rgba(184, 74, 57, 0.28);
+      z-index: 3;
+    }
+
+    .paper-type-area {
+      position: absolute;
+      display: flex;
+      flex-direction: row-reverse;
+      align-items: stretch;
+      justify-content: flex-start;
+      z-index: 2;
+    }
+    .paper-type-area.is-centered {
+      justify-content: center;
+      align-items: center;
+    }
+
+    .v-line {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      flex: 0 0 auto;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+    .v-line.is-active-line {
+      background: rgba(184, 74, 57, 0.1);
+    }
+    .v-line.is-heading-h1,
+    .v-line.is-heading-h2,
+    .v-line.is-heading-h3 {
+      font-weight: 700;
+    }
+    .v-line.is-centered-line {
+      justify-content: center;
+    }
+
+    .v-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      line-height: 1;
+    }
+    .v-cell.is-tcy {
+      writing-mode: horizontal-tb;
+      letter-spacing: -0.08em;
+      font-size: 0.88em;
+      white-space: nowrap;
+    }
+    .v-cell.is-hang {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+    }
+    .v-cell.is-kenten::after {
+      content: "﹅";
+      position: absolute;
+      left: 100%;
+      top: 50%;
+      transform: translate(0%, -50%);
+      font-size: 0.5em;
+      line-height: 1;
+      color: inherit;
+      pointer-events: none;
+    }
+    .v-ruby-overlay {
+      position: absolute;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.44em;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      pointer-events: none;
+      color: inherit;
+      z-index: 3;
+    }
+    .paper-nombre {
+      position: absolute;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: #44403a;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 540px;
+      max-height: 86dvh;
+      background: var(--card);
+      color: var(--foreground);
+      border-radius: 16px 16px 0 0;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.3);
+    }
+    @media (min-width: 640px) {
+      .modal-backdrop { align-items: center; padding: 20px; }
+      .modal-sheet { border-radius: 14px; }
+    }
+    .modal-header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--background);
+    }
+    .modal-header h2 { margin: 0; font-size: 15px; font-weight: 700; }
+    .modal-body {
+      padding: 14px 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .field-input {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--background);
+      color: var(--foreground);
+      font-size: 13px;
+    }
+    .menu-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--background);
+      color: var(--foreground);
+      cursor: pointer;
+      text-align: left;
+    }
+    .menu-item-primary {
+      border-color: #b84a39;
+      background: rgba(184, 74, 57, 0.1);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+      background: var(--background);
+      cursor: pointer;
+    }
+    .toggle-row:last-child { border-bottom: 0; }
+    .toggle-row input { width: 17px; height: 17px; accent-color: #b84a39; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translate(-50%, 16px);
+      background: #221f1b;
+      color: #fdfbf6;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 200;
+      white-space: nowrap;
+    }
+    .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+    .print-root { display: none; }
+    @media print {
+      html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+      .app-shell, .modal-backdrop, .toast { display: none !important; }
+      .print-root { display: block !important; }
+      .print-root .paper-page {
+        box-shadow: none !important;
+        page-break-after: always;
+        break-after: page;
+        background: #fff !important;
+      }
+      .print-root .paper-page:last-child { page-break-after: auto; break-after: auto; }
+      .print-root .v-line.is-active-line { background: transparent !important; }
+      .print-root .paper-guide-box, .print-root .paper-trim-box { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-menu" class="icon-btn" type="button" title="ファイル・書き出し" aria-label="メニュー">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+        <div class="doc-meta">
+          <span id="doc-title" class="doc-title">雨待ちの停車場.txt</span>
+          <span id="doc-stats" class="doc-stats">0字 ・ 1頁</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="segmented" role="group" aria-label="プレビュー表示モード">
+          <button id="btn-mode-fit" class="seg-btn is-active" type="button">全体</button>
+          <button id="btn-mode-focus" class="seg-btn" type="button">拡大</button>
+        </div>
+        <button id="btn-settings" class="icon-btn" type="button" title="組版設定" aria-label="組版設定">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="workspace" class="workspace">
+      <section id="preview-pane" class="preview-pane">
+        <div id="preview-stage" class="preview-stage" title="左右スワイプでページ移動・行タップで入力位置へジャンプ">
+          <div id="page-transform" class="page-transform">
+            <div id="preview-page" class="paper-page"></div>
+          </div>
+        </div>
+        <div class="preview-footer">
+          <button id="btn-next-page" class="pager-btn" type="button">‹ 次頁</button>
+          <button id="btn-follow-toggle" class="follow-chip is-active" type="button">追従 ON</button>
+          <span id="page-indicator" class="page-indicator">p.3 (1 / 5)</span>
+          <button id="btn-prev-page" class="pager-btn" type="button">前頁 ›</button>
+        </div>
+      </section>
+
+      <div id="splitter" class="splitter" role="separator" aria-label="分割比率調整">
+        <span class="splitter-grip"></span>
+      </div>
+
+      <section id="editor-pane" class="editor-pane">
+        <div id="assist-bar" class="assist-bar" role="toolbar">
+          <button type="button" class="tool-btn" data-action="brackets">「」</button>
+          <button type="button" class="tool-btn tool-btn-accent" data-action="ruby">ルビ</button>
+          <button type="button" class="tool-btn" data-action="kenten">傍点</button>
+          <button type="button" class="tool-btn" data-action="tcy">縦中横</button>
+          <button type="button" class="tool-btn" data-action="ellipsis">……</button>
+          <button type="button" class="tool-btn" data-action="dash">——</button>
+          <button type="button" class="tool-btn" data-action="space">全角␣</button>
+          <button type="button" class="tool-btn" data-action="pagebreak">改頁</button>
+          <button type="button" class="tool-btn" data-action="h1">大見出</button>
+          <button type="button" class="tool-btn" data-action="h2">中見出</button>
+          <button type="button" class="tool-btn" data-action="center">中央</button>
+          <span class="tool-sep"></span>
+          <button type="button" class="tool-btn" data-action="undo">↶</button>
+          <button type="button" class="tool-btn" data-action="redo">↷</button>
+        </div>
+
+        <textarea id="editor" class="editor-textarea" spellcheck="false" autocomplete="off" placeholder="青空文庫形式で入力…"></textarea>
+
+        <div class="editor-status">
+          <span id="cursor-info">行 1 ・ 列 1</span>
+          <span id="save-status">自動保存済み</span>
+        </div>
+      </section>
+    </main>
+
+    <input id="file-input" type="file" accept=".txt,text/plain,.md" hidden />
+
+    <!-- File / Export Modal -->
+    <div id="menu-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2>ファイル・書き出し</h2>
+          <button type="button" class="icon-btn" data-close="menu-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="flex flex-col gap-1">
+            <label for="input-filename" class="text-xs font-semibold text-[var(--muted-foreground)]">ファイル名</label>
+            <input id="input-filename" type="text" class="field-input" value="雨待ちの停車場.txt" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-new" type="button" class="menu-item">
+              <span class="text-sm font-bold">新規原稿</span>
+              <span class="text-xs text-[var(--muted-foreground)]">白紙から始める</span>
+            </button>
+            <button id="btn-open" type="button" class="menu-item">
+              <span class="text-sm font-bold">.txt を開く</span>
+              <span class="text-xs text-[var(--muted-foreground)]">Git管理ファイル読込</span>
+            </button>
+            <button id="btn-save" type="button" class="menu-item">
+              <span class="text-sm font-bold">.txt を保存</span>
+              <span class="text-xs text-[var(--muted-foreground)]">ダウンロード書出</span>
+            </button>
+            <button id="btn-print-pdf" type="button" class="menu-item menu-item-primary">
+              <span class="text-sm font-bold">PDF 印刷出力</span>
+              <span class="text-xs text-[var(--muted-foreground)]">判型＋塗り足し対応</span>
+            </button>
+            <button id="btn-sample" type="button" class="menu-item">
+              <span class="text-sm font-bold">サンプル読込</span>
+              <span class="text-xs text-[var(--muted-foreground)]">短編サンプルに戻す</span>
+            </button>
+            <button id="btn-pixiv" type="button" class="menu-item">
+              <span class="text-sm font-bold">pixiv記法変換</span>
+              <span class="text-xs text-[var(--muted-foreground)]">Phase 2 先行プレビュー</span>
+            </button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0 p-3 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            青空文庫の標準記法（<code>｜漢字《かんじ》</code>、<code>［＃「強調」に傍点］</code>、<code>［＃「12」は縦中横］</code>、<code>［＃改ページ］</code>、<code>［＃大見出し］</code>）に対応。プレビューの行をタップすると入力位置へジャンプします。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2>組版・入力設定</h2>
+          <button type="button" class="icon-btn" data-close="settings-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="flex flex-col gap-1">
+            <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-preset">判型プリセット</label>
+            <select id="opt-preset" class="field-input">
+              <option value="a6">A6 文庫（105×148mm / 40字×16行）</option>
+              <option value="shinsho">新書（103×182mm / 42字×16行）</option>
+              <option value="b6">B6（128×182mm / 44字×18行）</option>
+              <option value="a5">A5（148×210mm / 48字×20行）</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-chars">1行の文字数</label>
+              <input id="opt-chars" type="number" min="10" max="70" class="field-input" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-lines">1ページの行数</label>
+              <input id="opt-lines" type="number" min="4" max="32" class="field-input" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-fontsize">文字サイズ (pt)</label>
+              <input id="opt-fontsize" type="number" min="6" max="16" step="0.5" class="field-input" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-lineadv">行送り (mm)</label>
+              <input id="opt-lineadv" type="number" min="3" max="12" step="0.1" class="field-input" />
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <div class="flex flex-col gap-1">
+              <label class="text-xs text-[var(--muted-foreground)]" for="opt-m-top">天 mm</label>
+              <input id="opt-m-top" type="number" min="5" max="40" class="field-input" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs text-[var(--muted-foreground)]" for="opt-m-bottom">地 mm</label>
+              <input id="opt-m-bottom" type="number" min="5" max="40" class="field-input" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs text-[var(--muted-foreground)]" for="opt-m-inner">ノド mm</label>
+              <input id="opt-m-inner" type="number" min="5" max="40" class="field-input" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs text-[var(--muted-foreground)]" for="opt-m-outer">小口 mm</label>
+              <input id="opt-m-outer" type="number" min="5" max="40" class="field-input" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-bleed">塗り足し</label>
+              <select id="opt-bleed" class="field-input">
+                <option value="0">0 mm</option>
+                <option value="3">3 mm（標準）</option>
+              </select>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-startpage">開始ページ番号</label>
+              <input id="opt-startpage" type="number" min="1" max="999" class="field-input" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-font">フォント</label>
+              <select id="opt-font" class="field-input">
+                <option value="mincho">明朝体（標準）</option>
+                <option value="yu">游明朝優先</option>
+                <option value="noto">Noto Serif優先</option>
+                <option value="gothic">ゴシック体</option>
+              </select>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)]" for="opt-kinsoku">禁則処理</label>
+              <select id="opt-kinsoku" class="field-input">
+                <option value="hang">ぶら下げ＋追い出し</option>
+                <option value="push">追い出しのみ</option>
+                <option value="none">オフ</option>
+              </select>
+            </div>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] overflow-hidden">
+            <label class="toggle-row"><span>ノンブルを表示</span><input id="opt-show-nombre" type="checkbox" /></label>
+            <label class="toggle-row"><span>版面ガイド枠を表示</span><input id="opt-show-guides" type="checkbox" /></label>
+            <label class="toggle-row"><span>塗り足し枠を表示</span><input id="opt-show-bleed" type="checkbox" /></label>
+            <label class="toggle-row"><span>大見出しの前で自動改ページ</span><input id="opt-heading-break" type="checkbox" /></label>
+            <label class="toggle-row"><span>自動縦中横（!? / 2桁数字 / 濁点仮名）</span><input id="opt-auto-tcy" type="checkbox" /></label>
+            <label class="toggle-row"><span>改行時の自動1字下げ</span><input id="opt-auto-indent" type="checkbox" /></label>
+            <label class="toggle-row"><span>開き括弧「『の閉じ自動補完</span><input id="opt-auto-bracket" type="checkbox" /></label>
+            <label class="toggle-row"><span>半角スペースを全角へ変換</span><input id="opt-half-space" type="checkbox" /></label>
+          </div>
+          <div id="layout-summary" class="text-xs text-[var(--muted-foreground)] p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] whitespace-pre-line tabular-nums"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pixiv Conversion Modal -->
+    <div id="pixiv-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2>pixiv小説記法 変換プレビュー</h2>
+          <button type="button" class="icon-btn" data-close="pixiv-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="text-xs text-[var(--muted-foreground)] m-0">ルビ・傍点・見出し・改ページを pixiv 特殊タグに変換しました。</p>
+          <textarea id="pixiv-output" class="w-full h-64 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-2.5 text-xs leading-relaxed" readonly></textarea>
+          <div class="flex justify-end">
+            <button id="btn-copy-pixiv" type="button" class="px-4 py-2 rounded-lg text-xs font-bold text-white cursor-pointer border-0" style="background:#b84a39;">全文をコピー</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+  </div>
+  <div id="print-root" class="print-root" aria-hidden="true"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const PRESETS = {
+      a6: { id: 'a6', widthMm: 105, heightMm: 148, charsPerLine: 40, linesPerPage: 16, fontSizePt: 8.0, lineAdvanceMm: 4.8, marginTopMm: 16, marginBottomMm: 16, marginInnerMm: 18, marginOuterMm: 12, bleedMm: 3, startPage: 3 },
+      shinsho: { id: 'shinsho', widthMm: 103, heightMm: 182, charsPerLine: 42, linesPerPage: 16, fontSizePt: 8.5, lineAdvanceMm: 4.6, marginTopMm: 18, marginBottomMm: 18, marginInnerMm: 18, marginOuterMm: 13, bleedMm: 3, startPage: 3 },
+      b6: { id: 'b6', widthMm: 128, heightMm: 182, charsPerLine: 44, linesPerPage: 18, fontSizePt: 9.0, lineAdvanceMm: 5.4, marginTopMm: 19, marginBottomMm: 19, marginInnerMm: 20, marginOuterMm: 14, bleedMm: 3, startPage: 3 },
+      a5: { id: 'a5', widthMm: 148, heightMm: 210, charsPerLine: 48, linesPerPage: 20, fontSizePt: 9.0, lineAdvanceMm: 5.8, marginTopMm: 20, marginBottomMm: 20, marginInnerMm: 22, marginOuterMm: 16, bleedMm: 3, startPage: 3 },
+    };
+
+    const DEFAULT_SETTINGS = {
+      presetId: 'a6', widthMm: 105, heightMm: 148, charsPerLine: 40, linesPerPage: 16,
+      fontSizePt: 8.0, lineAdvanceMm: 4.8, marginTopMm: 16, marginBottomMm: 16,
+      marginInnerMm: 18, marginOuterMm: 12, bleedMm: 3, startPage: 3,
+      showNombre: true, nombrePos: 'outer', showGuides: true, showBleed: true,
+      kinsokuMode: 'hang', autoTcy: true, autoIndent: true, autoCloseBracket: true,
+      halfSpaceToFull: true, headingPageBreak: false, fontFamily: 'mincho',
+    };
+
+    const SAMPLE_TEXT = `［＃ページの左右中央］
+［＃大見出し］雨待ちの停車場［＃大見出し終わり］
+［＃改ページ］
+［＃中見出し］一、夕暮れの｜改札《かいさつ》［＃中見出し終わり］
+
+　午後五時を過ぎたころ、駅の小さな屋根を叩く雨が、少しずつ細かな｜霧《きり》に変わった。
+　改札口の｜柱時計《はしらどけい》は5時18分を指したまま、かれこれ10分ほど動いていない。誰も気づいていないのか、それとも気づいていて知らないふりをしているのか。
+
+「まだ来ないんですか」
+
+　ベンチの端で｜傘《かさ》の｜露《つゆ》を払っていた少女が、ぽつりと尋ねた。
+「さあね。この線だけは、雨の日にいつも遅れるんだ」
+　俺は駅前の｜珈琲店《こーひーてん》から買ってきたばかりの紙コップを持ち直した。湯気の向こうで、湿ったアスファルトが淡いオレンジ色に光っている。
+
+　彼女の言った通り［＃「通り」に傍点］、踏切の｜警報機《けいほうき》はまだ鳴る気配がない。
+
+「……変な町ですね」
+「そうか？」
+「だって、みんな急いでいないから。時計が止まっていても、誰ひとり怒らないし」
+
+　確かにそう言われれば、ホームに並ぶ人々の背中にも、どこか｜緩《ゆる》やかな余白があった。都会の駅で見かけた、あの張り詰めた呼吸［＃「張り詰めた呼吸」に傍点］はどこにもない。
+
+　遠くから、ようやく電車の低い｜唸《うな》りが届いた。レールの継ぎ目を踏む音が2回、3回と近づいてくる。
+［＃改ページ］
+［＃中見出し］二、折り返しの光［＃中見出し終わり］
+
+　一両きりの古い車両が、濡れたホームに滑り込んできた。黄色い｜車体《しゃたい》の窓から漏れる灯りが、雨上がりの空気に柔らかく滲む。
+
+「!?　今の、見ました？」
+　少女が突然立ち上がって、線路の向こうを指さした。
+　振り返ると、低い雲の切れ間から、ひと筋だけの夕日がまっすぐ鉄橋を照らしていた。濡れた鋼の｜骨組《ほねぐ》みが、ほんの短い間だけ金色に燃え上がる。
+
+「あ、本当に綺麗だ」
+「……来てよかった」
+
+　俺たちは開いたドアから、まだ誰も座っていない木の座席へ腰を下ろした。ドアが閉まる直前、駅舎の時計がことりと音を立てて、ようやく一分だけ進んだ気がした。
+
+　窓の外を、濡れた稲穂の海が静かに後ろへ流れていく。
+　明日の予報は、晴れだったはずだ。`;
+
+    const FONT_STACKS = {
+      mincho: '"Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif CJK JP", "Noto Serif JP", "MS PMincho", serif',
+      yu: '"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif',
+      noto: '"Noto Serif CJK JP", "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif',
+      gothic: '"Hiragino Kaku Gothic ProN", "Yu Gothic", "YuGothic", "Noto Sans CJK JP", "Noto Sans JP", sans-serif',
+    };
+
+    const HANG_PUNCT = new Set(['、', '。', '，', '．']);
+    const NO_LINE_START = new Set([
+      '、', '。', '，', '．', '）', '」', '』', '】', '〉', '》', '〕', '］', '｝',
+      '”', '’', 'ー', '〜', '～', '…', '―', '—', '！', '？', '!', '?',
+      '・', '：', '；', 'ぁ', 'ぃ', 'ぅ', 'ぇ', 'ぉ', 'っ', 'ゃ', 'ゅ', 'ょ', 'ゎ',
+      'ァ', 'ィ', 'ゥ', 'ェ', 'ォ', 'ッ', 'ャ', 'ュ', 'ョ', 'ヮ', 'ヵ', 'ヶ',
+      '゛', '゜', 'ゝ', 'ゞ', 'ヽ', 'ヾ', '々',
+    ]);
+    const NO_LINE_END = new Set(['（', '「', '『', '【', '〈', '《', '〔', '［', '｛', '“', '‘']);
+    const KANJI_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF々〆〇ヶ]/;
+    const KANA_RE = /[\u3041-\u3096\u30A1-\u30FA]/;
+    const DAKUTEN_RE = /[\u3099\u309A\u309B\u309C]/;
+    const HALF_ALNUM_RE = /[A-Za-z0-9]/;
+    const ptToMm = (pt) => pt * 0.3527777778;
+
+    function attachRuby(cells, startIdx, length, reading) {
+      if (length <= 0 || !reading) return;
+      const gid = 'r' + startIdx + '_' + length;
+      for (let i = 0; i < length; i++) cells[startIdx + i].rubyGroup = gid;
+      cells[startIdx].rubyText = reading;
+      cells[startIdx].rubySpan = length;
+    }
+
+    function applyToTrailingCells(cells, targetText, kind) {
+      if (!targetText || cells.length === 0) return false;
+      const maxLookback = Math.min(cells.length, targetText.length + 12);
+      const base = cells.length - maxLookback;
+      let combined = '';
+      const mapStart = [];
+      for (let i = base; i < cells.length; i++) {
+        mapStart.push(combined.length);
+        combined += cells[i].ch;
+      }
+      const pos = combined.lastIndexOf(targetText);
+      if (pos === -1) return false;
+      const posEnd = pos + targetText.length;
+      let idxStart = -1, idxEnd = -1;
+      for (let k = 0; k < mapStart.length; k++) {
+        const s = mapStart[k];
+        const e = s + cells[base + k].ch.length;
+        if (idxStart === -1 && e > pos) idxStart = base + k;
+        if (s < posEnd) idxEnd = base + k;
+      }
+      if (idxStart === -1 || idxEnd === -1) return false;
+      if (kind === 'kenten') {
+        for (let i = idxStart; i <= idxEnd; i++) cells[i].kenten = true;
+        return true;
+      }
+      if (kind === 'tcy') {
+        const merged = {
+          ch: cells.slice(idxStart, idxEnd + 1).map((c) => c.ch).join(''),
+          start: cells[idxStart].start,
+          end: cells[idxEnd].end,
+          tcy: true,
+          kenten: cells[idxStart].kenten || false,
+        };
+        cells.splice(idxStart, idxEnd - idxStart + 1, merged);
+        return true;
+      }
+      return false;
+    }
+
+    function parseInlineLine(lineStr, lineOffset, options) {
+      const cells = [];
+      let i = 0, inKenten = false, explicitRubyStart = null;
+      while (i < lineStr.length) {
+        const ch = lineStr[i];
+        if (ch === '｜' || ch === '|') {
+          explicitRubyStart = { cellIdx: cells.length };
+          i++; continue;
+        }
+        if (ch === '《') {
+          const closeIdx = lineStr.indexOf('》', i + 1);
+          if (closeIdx !== -1) {
+            const reading = lineStr.slice(i + 1, closeIdx);
+            if (reading && !reading.startsWith('《')) {
+              if (explicitRubyStart !== null && explicitRubyStart.cellIdx < cells.length) {
+                attachRuby(cells, explicitRubyStart.cellIdx, cells.length - explicitRubyStart.cellIdx, reading);
+                explicitRubyStart = null;
+                i = closeIdx + 1; continue;
+              }
+              let kStart = cells.length;
+              while (kStart > 0 && KANJI_RE.test(cells[kStart - 1].ch) && !cells[kStart - 1].rubyGroup) kStart--;
+              if (kStart < cells.length) {
+                attachRuby(cells, kStart, cells.length - kStart, reading);
+                i = closeIdx + 1; continue;
+              }
+            }
+          }
+        }
+        if (ch === '［' && lineStr[i + 1] === '＃') {
+          const closeIdx = lineStr.indexOf('］', i + 2);
+          if (closeIdx !== -1) {
+            const inner = lineStr.slice(i + 2, closeIdx);
+            const km = inner.match(/^「(.+?)」に(?:傍点|圏点|丸傍点|白ゴマ傍点|黒ゴマ傍点)$/);
+            if (km) { applyToTrailingCells(cells, km[1], 'kenten'); i = closeIdx + 1; continue; }
+            if (inner === '傍点' || inner === '圏点') { inKenten = true; i = closeIdx + 1; continue; }
+            if (inner === '傍点終わり' || inner === '圏点終わり') { inKenten = false; i = closeIdx + 1; continue; }
+            const tm = inner.match(/^「(.+?)」は縦中横$/);
+            if (tm) { applyToTrailingCells(cells, tm[1], 'tcy'); i = closeIdx + 1; continue; }
+            i = closeIdx + 1; continue;
+          }
+        }
+        if (options.autoTcy) {
+          const pair = lineStr.slice(i, i + 2);
+          if (pair === '!?' || pair === '?!' || pair === '!!' || pair === '??') {
+            const prev = i > 0 ? lineStr[i - 1] : '';
+            const next = i + 2 < lineStr.length ? lineStr[i + 2] : '';
+            if (prev !== '!' && prev !== '?' && next !== '!' && next !== '?') {
+              cells.push({ ch: pair, start: lineOffset + i, end: lineOffset + i + 2, tcy: true, kenten: inKenten });
+              i += 2; continue;
+            }
+          }
+          if (KANA_RE.test(ch) && i + 1 < lineStr.length && DAKUTEN_RE.test(lineStr[i + 1])) {
+            cells.push({ ch: ch + lineStr[i + 1], start: lineOffset + i, end: lineOffset + i + 2, tcy: true, kenten: inKenten });
+            i += 2; continue;
+          }
+          if (/[0-9]/.test(ch) && i + 1 < lineStr.length && /[0-9]/.test(lineStr[i + 1])) {
+            const prev = i > 0 ? lineStr[i - 1] : '';
+            const next = i + 2 < lineStr.length ? lineStr[i + 2] : '';
+            if (!HALF_ALNUM_RE.test(prev) && !HALF_ALNUM_RE.test(next) && prev !== '.' && next !== '.') {
+              cells.push({ ch: pair, start: lineOffset + i, end: lineOffset + i + 2, tcy: true, kenten: inKenten });
+              i += 2; continue;
+            }
+          }
+        }
+        const glyph = String.fromCodePoint(lineStr.codePointAt(i));
+        cells.push({ ch: glyph, start: lineOffset + i, end: lineOffset + i + glyph.length, tcy: false, kenten: inKenten });
+        i += glyph.length;
+      }
+      return cells;
+    }
+
+    function wrapCellsToLines(cells, maxChars, kinsokuMode) {
+      if (cells.length === 0) return [[]];
+      const lines = [];
+      let cur = [], i = 0;
+      while (i < cells.length) {
+        let chunkEnd = i + 1;
+        if (cells[i].rubyGroup) {
+          const gid = cells[i].rubyGroup;
+          while (chunkEnd < cells.length && cells[chunkEnd].rubyGroup === gid) chunkEnd++;
+          if (chunkEnd - i > maxChars) chunkEnd = i + 1;
+        }
+        const chunkLen = chunkEnd - i;
+        if (cur.length + chunkLen <= maxChars) {
+          for (let k = i; k < chunkEnd; k++) cur.push(cells[k]);
+          i = chunkEnd; continue;
+        }
+        if (chunkLen === 1) {
+          const nextCh = cells[i].ch;
+          if (kinsokuMode === 'hang' && HANG_PUNCT.has(nextCh) && cur.length >= maxChars) {
+            cur.push(Object.assign({}, cells[i], { isHang: true }));
+            lines.push(cur); cur = []; i++; continue;
+          }
+          if ((kinsokuMode === 'hang' || kinsokuMode === 'push') && NO_LINE_START.has(nextCh) && cur.length > 1) {
+            let pullCount = 1;
+            const last = cur[cur.length - 1];
+            if (last.rubyGroup) {
+              while (pullCount < cur.length && cur[cur.length - pullCount - 1].rubyGroup === last.rubyGroup) pullCount++;
+            }
+            if (pullCount < cur.length) {
+              const carried = cur.splice(cur.length - pullCount, pullCount);
+              lines.push(cur); cur = carried; cur.push(cells[i]); i++; continue;
+            }
+          }
+          if ((kinsokuMode === 'hang' || kinsokuMode === 'push') && cur.length > 1) {
+            const last = cur[cur.length - 1];
+            if (NO_LINE_END.has(last.ch) && !last.rubyGroup) {
+              const carried = cur.pop();
+              lines.push(cur); cur = [carried, cells[i]]; i++; continue;
+            }
+          }
+        }
+        if (cur.length > 0) { lines.push(cur); cur = []; }
+        for (let k = i; k < chunkEnd; k++) cur.push(cells[k]);
+        i = chunkEnd;
+      }
+      if (cur.length > 0) lines.push(cur);
+      return lines;
+    }
+
+    function paginate(rawText, settings) {
+      const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const linesRaw = normalized.split('\n');
+      const blocks = [];
+      let offset = 0, activeHeading = null, pageCenteredNext = false;
+
+      for (let li = 0; li < linesRaw.length; li++) {
+        const lineStr = linesRaw[li];
+        const lineStart = offset, lineEnd = offset + lineStr.length;
+        offset = lineEnd + 1;
+        const trimmed = lineStr.trim();
+        if (trimmed === '［＃改ページ］' || trimmed === '［＃改頁］' || trimmed === '［＃改丁］') {
+          blocks.push({ type: 'pageBreak', start: lineStart, end: lineEnd }); continue;
+        }
+        if (trimmed === '［＃ページの左右中央］') {
+          pageCenteredNext = true;
+          blocks.push({ type: 'centerPage', start: lineStart, end: lineEnd }); continue;
+        }
+        if (trimmed === '［＃ここから大見出し］') { activeHeading = 'h1'; continue; }
+        if (trimmed === '［＃ここから中見出し］') { activeHeading = 'h2'; continue; }
+        if (trimmed === '［＃ここから小見出し］') { activeHeading = 'h3'; continue; }
+        if (/^［＃ここで(?:大|中|小)見出し終わり］$/.test(trimmed)) { activeHeading = null; continue; }
+        const hMatch = trimmed.match(/^［＃(大見出し|中見出し|小見出し)］([\s\S]*?)［＃\1終わり］$/);
+        if (hMatch) {
+          const map = { '大見出し': 'h1', '中見出し': 'h2', '小見出し': 'h3' };
+          const cells = parseInlineLine(hMatch[2], lineStart + lineStr.indexOf(hMatch[2]), settings);
+          blocks.push({ type: 'paragraph', heading: map[hMatch[1]], centered: pageCenteredNext, cells, start: lineStart, end: lineEnd });
+          pageCenteredNext = false; continue;
+        }
+        if (trimmed === '') {
+          blocks.push({ type: 'blank', start: lineStart, end: lineEnd }); continue;
+        }
+        const cells = parseInlineLine(lineStr, lineStart, settings);
+        blocks.push({ type: 'paragraph', heading: activeHeading, centered: activeHeading ? pageCenteredNext : false, cells, start: lineStart, end: lineEnd });
+        if (activeHeading) pageCenteredNext = false;
+      }
+
+      const maxLines = Math.max(4, Number(settings.linesPerPage) || 16);
+      const maxChars = Math.max(10, Number(settings.charsPerLine) || 40);
+      const startPage = Math.max(1, Number(settings.startPage) || 1);
+      const pages = [];
+      let curPage = { index: 0, pageNumber: startPage, centered: false, lines: [], usedSlots: 0 };
+      const pushPage = (c) => { pages.push(curPage); curPage = { index: pages.length, pageNumber: startPage + pages.length, centered: !!c, lines: [], usedSlots: 0 }; };
+
+      for (let bi = 0; bi < blocks.length; bi++) {
+        const b = blocks[bi];
+        if (b.type === 'centerPage') { if (curPage.lines.length === 0) curPage.centered = true; continue; }
+        if (b.type === 'pageBreak') { pushPage(false); continue; }
+        if (b.type === 'blank') {
+          if (curPage.usedSlots === 0 && bi > 0 && blocks[bi - 1].type !== 'blank') continue;
+          if (curPage.usedSlots + 1 > maxLines) { pushPage(false); continue; }
+          curPage.lines.push({ cells: [], heading: null, isBlank: true, slotSpan: 1, start: b.start, end: b.end });
+          curPage.usedSlots++; continue;
+        }
+        const h = b.heading;
+        if (h === 'h1' && settings.headingPageBreak && curPage.lines.length > 0) pushPage(b.centered);
+        if (b.centered && curPage.lines.length === 0) curPage.centered = true;
+        const sf = h === 'h1' ? 1.45 : h === 'h2' ? 1.2 : h === 'h3' ? 1.08 : 1;
+        const budget = h ? Math.max(8, Math.floor(maxChars / sf)) : maxChars;
+        const span = h === 'h1' ? 2 : 1;
+        const wLines = wrapCellsToLines(b.cells, budget, settings.kinsokuMode || 'hang');
+        for (const wCells of wLines) {
+          if (curPage.usedSlots + span > maxLines && curPage.lines.length > 0) pushPage(false);
+          curPage.lines.push({
+            cells: wCells, heading: h, slotSpan: span,
+            start: wCells[0] ? wCells[0].start : b.start,
+            end: wCells[wCells.length - 1] ? wCells[wCells.length - 1].end : b.end,
+          });
+          curPage.usedSlots += span;
+        }
+      }
+      pages.push(curPage);
+
+      let charCount = 0;
+      for (const p of pages) for (const l of p.lines) for (const c of l.cells) if (c.ch.trim()) charCount += c.ch.length;
+      return { pages, stats: { charCount, pageCount: pages.length, genkoSheets: Math.ceil(charCount / 400) || 1 } };
+    }
+
+    function findPos(pages, offset) {
+      let fb = { pageIndex: 0, lineIndex: 0 };
+      for (let pi = 0; pi < pages.length; pi++) {
+        const lines = pages[pi].lines;
+        for (let li = 0; li < lines.length; li++) {
+          if (offset >= lines[li].start && offset <= lines[li].end + 1) return { pageIndex: pi, lineIndex: li };
+          if (offset > lines[li].end) fb = { pageIndex: pi, lineIndex: li };
+        }
+      }
+      return fb;
+    }
+
+    function convertAozoraToPixiv(rawText) {
+      let t = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      t = t.replace(/^［＃ページの左右中央］\n?/gm, '');
+      t = t.replace(/［＃(?:大見出し|中見出し|小見出し)］([\s\S]*?)［＃(?:大見出し|中見出し|小見出し)終わり］/g, '[chapter:$1]');
+      t = t.replace(/［＃(?:改ページ|改頁|改丁)］/g, '[newpage]');
+      t = t.replace(/([^［\n]+?)［＃「([^」]+)」に(?:傍点|圏点)］/g, (m, before, target) => {
+        const idx = before.lastIndexOf(target);
+        return idx === -1 ? m : before.slice(0, idx) + '[[emphasismark:' + target + '>﹅]]' + before.slice(idx + target.length);
+      });
+      t = t.replace(/［＃「[^」]+」は縦中横］/g, '');
+      t = t.replace(/[｜|]([^｜|《》\n]+)《([^《》\n]+)》/g, '[[rb:$1 > $2]]');
+      t = t.replace(/([\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF々〆〇ヶ]+)《([^《》\n]+)》/g, '[[rb:$1 > $2]]');
+      return t;
+    }
+
+    const PX_PER_MM = 4;
+    const state = {
+      text: SAMPLE_TEXT,
+      filename: '雨待ちの停車場.txt',
+      settings: Object.assign({}, DEFAULT_SETTINGS),
+      viewMode: 'fit',
+      followCursor: true,
+      currentPageIndex: 0,
+      activeLineIndex: 0,
+      activeOffset: 0,
+      pages: [],
+      stats: { charCount: 0, pageCount: 1, genkoSheets: 1 },
+      previewRatio: 50,
+      history: [],
+      historyIdx: -1,
+      isApplyingHistory: false,
+      isComposing: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      workspace: $('workspace'), previewStage: $('preview-stage'), pageTransform: $('page-transform'),
+      previewPage: $('preview-page'), splitter: $('splitter'), editor: $('editor'),
+      assistBar: $('assist-bar'), docTitle: $('doc-title'), docStats: $('doc-stats'),
+      pageIndicator: $('page-indicator'), cursorInfo: $('cursor-info'), saveStatus: $('save-status'),
+      btnFit: $('btn-mode-fit'), btnFocus: $('btn-mode-focus'), btnFollow: $('btn-follow-toggle'),
+      btnPrev: $('btn-prev-page'), btnNext: $('btn-next-page'), toast: $('toast'),
+      printRoot: $('print-root'), menuModal: $('menu-modal'), settingsModal: $('settings-modal'),
+      pixivModal: $('pixiv-modal'), pixivOutput: $('pixiv-output'), fileInput: $('file-input'),
+      inputFilename: $('input-filename'), layoutSummary: $('layout-summary'),
+    };
+
+    let toastTimer = null, saveTimer = null, renderRaf = null, printStyleEl = null;
+
+    function toast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add('is-visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.remove('is-visible'), 1900);
+    }
+
+    function pushHistory(text, s, e) {
+      if (state.isApplyingHistory) return;
+      const prev = state.history[state.historyIdx];
+      if (prev && prev.text === text) return;
+      state.history = state.history.slice(0, state.historyIdx + 1);
+      state.history.push({ text, s, e });
+      if (state.history.length > 100) state.history.shift(); else state.historyIdx++;
+    }
+
+    function undo() {
+      if (state.historyIdx <= 0) return toast('これ以上戻せません');
+      state.isApplyingHistory = true;
+      state.historyIdx--;
+      const snap = state.history[state.historyIdx];
+      state.text = snap.text; els.editor.value = snap.text;
+      els.editor.setSelectionRange(snap.s, snap.e);
+      state.isApplyingHistory = false;
+      onChanged(false); els.editor.focus();
+    }
+
+    function redo() {
+      if (state.historyIdx >= state.history.length - 1) return toast('やり直す操作がありません');
+      state.isApplyingHistory = true;
+      state.historyIdx++;
+      const snap = state.history[state.historyIdx];
+      state.text = snap.text; els.editor.value = snap.text;
+      els.editor.setSelectionRange(snap.s, snap.e);
+      state.isApplyingHistory = false;
+      onChanged(false); els.editor.focus();
+    }
+
+    function buildPageEl(page, s, forPrint, activeLineIdx) {
+      const scale = forPrint ? 1 : PX_PER_MM;
+      const unit = forPrint ? 'mm' : 'px';
+      const bleed = (forPrint || s.showBleed) ? (Number(s.bleedMm) || 0) : 0;
+      const tw = Number(s.widthMm) || 105, th = Number(s.heightMm) || 148;
+      const isOdd = page.pageNumber % 2 === 1;
+      const mr = isOdd ? Number(s.marginInnerMm) : Number(s.marginOuterMm);
+      const ml = isOdd ? Number(s.marginOuterMm) : Number(s.marginInnerMm);
+      const mt = Number(s.marginTopMm), mb = Number(s.marginBottomMm);
+      const fontMm = ptToMm(Number(s.fontSizePt) || 8);
+      const advMm = Number(s.lineAdvanceMm) || 4.8;
+      const aw = Math.max(20, tw - ml - mr), ah = Math.max(30, th - mt - mb);
+      const cellStepMm = Math.min(fontMm * 1.12, ah / Math.max(10, Number(s.charsPerLine) || 40));
+
+      const el = document.createElement('div');
+      el.className = 'paper-page';
+      el.style.width = (tw + bleed * 2) * scale + unit;
+      el.style.height = (th + bleed * 2) * scale + unit;
+      el.style.fontFamily = FONT_STACKS[s.fontFamily] || FONT_STACKS.mincho;
+
+      if (!forPrint && bleed > 0 && s.showBleed) {
+        const tb = document.createElement('div');
+        tb.className = 'paper-trim-box';
+        tb.style.cssText = `left:${bleed*scale}${unit};top:${bleed*scale}${unit};width:${tw*scale}${unit};height:${th*scale}${unit};`;
+        el.appendChild(tb);
+      }
+      if (!forPrint && s.showGuides) {
+        const gb = document.createElement('div');
+        gb.className = 'paper-guide-box';
+        gb.style.cssText = `left:${(bleed+ml)*scale}${unit};top:${(bleed+mt)*scale}${unit};width:${aw*scale}${unit};height:${ah*scale}${unit};`;
+        el.appendChild(gb);
+      }
+
+      const area = document.createElement('div');
+      area.className = 'paper-type-area' + (page.centered ? ' is-centered' : '');
+      area.style.cssText = `left:${(bleed+ml)*scale}${unit};top:${(bleed+mt)*scale}${unit};width:${aw*scale}${unit};height:${ah*scale}${unit};`;
+
+      for (let li = 0; li < page.lines.length; li++) {
+        const line = page.lines[li];
+        const h = line.heading;
+        const ls = h === 'h1' ? 1.45 : h === 'h2' ? 1.2 : h === 'h3' ? 1.08 : 1;
+        const glyph = fontMm * ls * scale;
+        const cellH = Math.min(glyph * 1.12, cellStepMm * ls * scale);
+
+        const lineEl = document.createElement('div');
+        lineEl.className = 'v-line' + (h ? ' is-heading-' + h : '') + (page.centered ? ' is-centered-line' : '') + (!forPrint && li === activeLineIdx ? ' is-active-line' : '');
+        lineEl.style.width = advMm * (line.slotSpan || 1) * scale + unit;
+        lineEl.style.height = ah * scale + unit;
+        lineEl.style.fontSize = glyph + unit;
+        lineEl.dataset.lineIdx = String(li);
+        if (!forPrint) {
+          lineEl.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const off = Math.max(0, Math.min(state.text.length, line.start || 0));
+            els.editor.focus();
+            els.editor.setSelectionRange(off, off);
+            const row = state.text.slice(0, off).split('\n').length;
+            els.editor.scrollTop = Math.max(0, (row - 3) * 26);
+            syncActive(false);
+          });
+        }
+
+        let ci = 0;
+        while (ci < line.cells.length) {
+          const cell = line.cells[ci];
+          if (cell.rubyGroup && cell.rubyText && cell.rubySpan >= 1) {
+            const span = Math.min(cell.rubySpan, line.cells.length - ci);
+            const host = document.createElement('div');
+            host.style.cssText = 'position:relative;display:flex;flex-direction:column;align-items:center;flex:0 0 auto;';
+            for (let k = 0; k < span; k++) host.appendChild(makeCell(line.cells[ci + k], glyph, cellH, unit, forPrint));
+            const rEl = document.createElement('span');
+            rEl.className = 'v-ruby-overlay';
+            rEl.textContent = cell.rubyText;
+            rEl.style.height = span * cellH + unit;
+            rEl.style.top = '0';
+            rEl.style.left = `calc(50% + ${glyph * 0.52}${unit})`;
+            host.appendChild(rEl);
+            lineEl.appendChild(host);
+            ci += span;
+            continue;
+          }
+          const cEl = makeCell(cell, glyph, cellH, unit, forPrint);
+          if (cell.isHang) cEl.style.top = ci * cellH + unit;
+          lineEl.appendChild(cEl);
+          ci++;
+        }
+        area.appendChild(lineEl);
+      }
+      el.appendChild(area);
+
+      if (s.showNombre) {
+        const nom = document.createElement('div');
+        nom.className = 'paper-nombre';
+        nom.textContent = String(page.pageNumber);
+        nom.style.fontSize = Math.max(2, fontMm * 0.85) * scale + unit;
+        nom.style.bottom = (bleed + mb * 0.38) * scale + unit;
+        if (s.nombrePos === 'center') { nom.style.left = '50%'; nom.style.transform = 'translateX(-50%)'; }
+        else if (isOdd) nom.style.left = (bleed + ml) * scale + unit;
+        else nom.style.right = (bleed + mr) * scale + unit;
+        el.appendChild(nom);
+      }
+      return el;
+    }
+
+    function makeCell(cell, glyph, cellH, unit, forPrint) {
+      const sp = document.createElement('span');
+      sp.className = 'v-cell' + (cell.tcy ? ' is-tcy' : '') + (cell.kenten ? ' is-kenten' : '') + (cell.isHang ? ' is-hang' : '');
+      sp.style.width = glyph + unit;
+      sp.style.height = cellH + unit;
+      sp.textContent = cell.ch;
+      if (!forPrint && typeof cell.start === 'number') sp.dataset.offset = String(cell.start);
+      return sp;
+    }
+
+    function renderPage(instant) {
+      const total = state.pages.length;
+      if (!total) return;
+      state.currentPageIndex = Math.max(0, Math.min(total - 1, state.currentPageIndex));
+      const p = state.pages[state.currentPageIndex];
+      const built = buildPageEl(p, state.settings, false, state.followCursor ? state.activeLineIndex : -1);
+      built.id = 'preview-page';
+      els.previewPage.parentNode.replaceChild(built, els.previewPage);
+      els.previewPage = built;
+
+      els.pageIndicator.textContent = `p.${p.pageNumber} (${state.currentPageIndex + 1} / ${total})`;
+      els.btnPrev.disabled = state.currentPageIndex <= 0;
+      els.btnNext.disabled = state.currentPageIndex >= total - 1;
+      els.docStats.textContent = `${state.stats.charCount.toLocaleString()}字 ・ ${total}頁 (${state.stats.genkoSheets}枚)`;
+      updateTransform(instant);
+    }
+
+    function updateTransform(instant) {
+      const sr = els.previewStage.getBoundingClientRect();
+      const pw = parseFloat(els.previewPage.style.width) || 420;
+      const ph = parseFloat(els.previewPage.style.height) || 592;
+      if (sr.width < 10 || sr.height < 10) return;
+      const fit = Math.min((sr.width - 16) / pw, (sr.height - 16) / ph);
+      els.pageTransform.classList.toggle('is-instant', !!instant);
+      if (state.viewMode === 'fit') {
+        els.pageTransform.style.transform = `translate(0px,0px) scale(${fit.toFixed(4)})`;
+        return;
+      }
+      const fpx = ptToMm(Number(state.settings.fontSizePt) || 8) * PX_PER_MM;
+      const sc = Math.max(fit * 1.45, Math.min(2.6, 17.5 / Math.max(8, fpx)));
+      let txC = pw * 0.5, tyC = ph * 0.35;
+      const activeEl = els.previewPage.querySelector(`.v-line[data-line-idx="${state.activeLineIndex}"]`);
+      if (activeEl) {
+        const ae = activeEl.parentElement;
+        const al = parseFloat(ae.style.left) || 0, at = parseFloat(ae.style.top) || 0;
+        txC = al + activeEl.offsetLeft + activeEl.offsetWidth * 0.5;
+        const cells = activeEl.querySelectorAll('.v-cell[data-offset]');
+        if (cells.length > 0) {
+          let best = cells[cells.length - 1];
+          for (const c of cells) { best = c; if (Number(c.dataset.offset) >= state.activeOffset) break; }
+          const ht = best.parentElement !== activeEl ? best.parentElement.offsetTop : 0;
+          tyC = at + ht + best.offsetTop + best.offsetHeight * 0.5;
+        } else {
+          tyC = at + (parseFloat(ae.style.height) || 200) * 0.25;
+        }
+      }
+      let tx = (pw * 0.5 - txC) * sc, ty = (ph * 0.5 - tyC) * sc;
+      const mx = Math.max(0, (pw * sc - sr.width * 0.72) * 0.5);
+      const my = Math.max(0, (ph * sc - sr.height * 0.72) * 0.5);
+      tx = Math.max(-mx, Math.min(mx, tx)); ty = Math.max(-my, Math.min(my, ty));
+      els.pageTransform.style.transform = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${sc.toFixed(4)})`;
+    }
+
+    function updateCursor() {
+      const pos = els.editor.selectionStart || 0;
+      state.activeOffset = pos;
+      const lines = state.text.slice(0, pos).split('\n');
+      els.cursorInfo.textContent = `行 ${lines.length} ・ 列 ${lines[lines.length - 1].length + 1}`;
+    }
+
+    function syncActive(instant) {
+      updateCursor();
+      if (!state.followCursor) return;
+      const m = findPos(state.pages, state.activeOffset);
+      const pChanged = m.pageIndex !== state.currentPageIndex;
+      const lChanged = m.lineIndex !== state.activeLineIndex;
+      state.activeLineIndex = m.lineIndex;
+      if (pChanged) { state.currentPageIndex = m.pageIndex; renderPage(instant); }
+      else if (lChanged) {
+        els.previewPage.querySelectorAll('.v-line.is-active-line').forEach((n) => n.classList.remove('is-active-line'));
+        const a = els.previewPage.querySelector(`.v-line[data-line-idx="${state.activeLineIndex}"]`);
+        if (a) a.classList.add('is-active-line');
+        updateTransform(false);
+      } else if (state.viewMode === 'focus') updateTransform(false);
+    }
+
+    function onChanged(rec = true) {
+      if (rec) pushHistory(state.text, els.editor.selectionStart || 0, els.editor.selectionEnd || 0);
+      els.saveStatus.textContent = '更新中…';
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        try { localStorage.setItem('tatekumi_proto_text', state.text); els.saveStatus.textContent = '自動保存済み'; }
+        catch (_) { els.saveStatus.textContent = 'セッション保持'; }
+      }, 250);
+      if (renderRaf) cancelAnimationFrame(renderRaf);
+      renderRaf = requestAnimationFrame(() => {
+        const res = paginate(state.text, state.settings);
+        state.pages = res.pages; state.stats = res.stats;
+        updateCursor();
+        if (state.followCursor) {
+          const m = findPos(state.pages, state.activeOffset);
+          state.currentPageIndex = m.pageIndex; state.activeLineIndex = m.lineIndex;
+        }
+        renderPage(false); updateSummary();
+      });
+    }
+
+    function replaceSel(ins, cStart, cEnd) {
+      const ta = els.editor;
+      const s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
+      state.text = state.text.slice(0, s) + ins + state.text.slice(e);
+      ta.value = state.text;
+      ta.setSelectionRange(s + cStart, s + (typeof cEnd === 'number' ? cEnd : cStart));
+      onChanged(true); ta.focus();
+    }
+
+    function assist(act) {
+      const ta = els.editor, s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
+      const sel = state.text.slice(s, e);
+      const pre = s > 0 && state.text[s - 1] !== '\n' ? '\n' : '';
+      if (act === 'brackets') {
+        if (sel) replaceSel(`「${sel}」`, sel.length + 2);
+        else {
+          const ls = state.text.lastIndexOf('\n', s - 1) + 1;
+          if (s - ls === 1 && state.text[ls] === '　') ta.setSelectionRange(ls, s);
+          replaceSel('「」', 1);
+        }
+      } else if (act === 'ruby') sel ? replaceSel(`｜${sel}《》`, sel.length + 2) : replaceSel('｜《》', 1);
+      else if (act === 'kenten') sel ? replaceSel(`${sel}［＃「${sel}」に傍点］`, sel.length * 2 + 8) : replaceSel('［＃「」に傍点］', 3);
+      else if (act === 'tcy') sel ? replaceSel(`${sel}［＃「${sel}」は縦中横］`, sel.length * 2 + 9) : replaceSel('［＃「」は縦中横］', 3);
+      else if (act === 'ellipsis') replaceSel('……', 2);
+      else if (act === 'dash') replaceSel('——', 2);
+      else if (act === 'space') replaceSel('　', 1);
+      else if (act === 'pagebreak') replaceSel(`${pre}［＃改ページ］\n`, pre.length + 8);
+      else if (act === 'h1') sel ? replaceSel(`${pre}［＃大見出し］${sel}［＃大見出し終わり］\n`, pre.length + sel.length + 17) : replaceSel(`${pre}［＃大見出し］［＃大見出し終わり］`, pre.length + 7);
+      else if (act === 'h2') sel ? replaceSel(`${pre}［＃中見出し］${sel}［＃中見出し終わり］\n`, pre.length + sel.length + 17) : replaceSel(`${pre}［＃中見出し］［＃中見出し終わり］`, pre.length + 7);
+      else if (act === 'center') replaceSel(`${pre}［＃ページの左右中央］\n`, pre.length + 12);
+      else if (act === 'undo') undo();
+      else if (act === 'redo') redo();
+    }
+
+    function updateSummary() {
+      const s = state.settings;
+      const aw = s.widthMm - s.marginInnerMm - s.marginOuterMm;
+      const ah = s.heightMm - s.marginTopMm - s.marginBottomMm;
+      const th = ptToMm(s.fontSizePt) * s.charsPerLine;
+      const tw = s.lineAdvanceMm * (s.linesPerPage - 1) + ptToMm(s.fontSizePt);
+      els.layoutSummary.textContent =
+        `仕上がり ${s.widthMm}×${s.heightMm}mm / PDF ${s.widthMm + s.bleedMm * 2}×${s.heightMm + s.bleedMm * 2}mm（塗り足し ${s.bleedMm}mm）\n` +
+        `版面 ${aw}×${ah}mm（必要目安 ${tw.toFixed(1)}×${th.toFixed(1)}mm）`;
+    }
+
+    function syncSettingsUI() {
+      const s = state.settings;
+      $('opt-preset').value = s.presetId; $('opt-chars').value = s.charsPerLine; $('opt-lines').value = s.linesPerPage;
+      $('opt-fontsize').value = s.fontSizePt; $('opt-lineadv').value = s.lineAdvanceMm;
+      $('opt-m-top').value = s.marginTopMm; $('opt-m-bottom').value = s.marginBottomMm;
+      $('opt-m-inner').value = s.marginInnerMm; $('opt-m-outer').value = s.marginOuterMm;
+      $('opt-bleed').value = String(s.bleedMm); $('opt-startpage').value = s.startPage;
+      $('opt-font').value = s.fontFamily; $('opt-kinsoku').value = s.kinsokuMode;
+      $('opt-show-nombre').checked = !!s.showNombre; $('opt-show-guides').checked = !!s.showGuides;
+      $('opt-show-bleed').checked = !!s.showBleed; $('opt-heading-break').checked = !!s.headingPageBreak;
+      $('opt-auto-tcy').checked = !!s.autoTcy; $('opt-auto-indent').checked = !!s.autoIndent;
+      $('opt-auto-bracket').checked = !!s.autoCloseBracket; $('opt-half-space').checked = !!s.halfSpaceToFull;
+      updateSummary();
+    }
+
+    function syncVV() {
+      const h = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
+      document.documentElement.style.setProperty('--app-height', h + 'px');
+      requestAnimationFrame(() => updateTransform(true));
+    }
+
+    function init() {
+      try { const saved = localStorage.getItem('tatekumi_proto_text'); if (saved !== null) state.text = saved; } catch (_) {}
+      els.editor.value = state.text;
+      pushHistory(state.text, 0, 0);
+      els.workspace.style.setProperty('--preview-ratio', state.previewRatio + '%');
+      syncSettingsUI();
+      const res = paginate(state.text, state.settings);
+      state.pages = res.pages; state.stats = res.stats;
+      renderPage(true);
+
+      syncVV();
+      window.addEventListener('resize', syncVV);
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', syncVV);
+
+      els.editor.addEventListener('compositionstart', () => { state.isComposing = true; });
+      els.editor.addEventListener('compositionend', () => { state.isComposing = false; state.text = els.editor.value; onChanged(true); });
+      els.editor.addEventListener('keydown', (ev) => {
+        if (state.isComposing || ev.isComposing) return;
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'r') { ev.preventDefault(); assist('ruby'); return; }
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'b') { ev.preventDefault(); assist('kenten'); return; }
+        const s = els.editor.selectionStart || 0, e = els.editor.selectionEnd || 0;
+        if (ev.key === 'Enter' && state.settings.autoIndent && !ev.shiftKey) {
+          const ls = state.text.lastIndexOf('\n', s - 1) + 1;
+          if (!/^［＃/.test(state.text.slice(ls, s).trim())) { ev.preventDefault(); replaceSel('\n　', 2); return; }
+        }
+        if (ev.key === ' ' && state.settings.halfSpaceToFull && s === e) {
+          const prev = s > 0 ? state.text[s - 1] : '';
+          if (!/[A-Za-z0-9]/.test(prev)) { ev.preventDefault(); replaceSel('　', 1); return; }
+        }
+        if ((ev.key === '「' || ev.key === '『') && state.settings.autoCloseBracket) {
+          ev.preventDefault();
+          const close = ev.key === '「' ? '」' : '』';
+          const sel = state.text.slice(s, e);
+          if (sel) replaceSel(ev.key + sel + close, sel.length + 2);
+          else {
+            const ls = state.text.lastIndexOf('\n', s - 1) + 1;
+            if (s - ls === 1 && state.text[ls] === '　') els.editor.setSelectionRange(ls, s);
+            replaceSel(ev.key + close, 1);
+          }
+        }
+      });
+      els.editor.addEventListener('input', () => { state.text = els.editor.value; onChanged(true); });
+      els.editor.addEventListener('click', () => syncActive(false));
+      els.editor.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') syncActive(false); });
+      document.addEventListener('selectionchange', () => {
+        if (document.activeElement === els.editor && !state.isComposing && (els.editor.selectionStart || 0) !== state.activeOffset) syncActive(false);
+      });
+
+      els.assistBar.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+      els.assistBar.addEventListener('click', (e) => { const b = e.target.closest('[data-action]'); if (b) assist(b.dataset.action); });
+
+      els.btnFit.addEventListener('click', () => { state.viewMode = 'fit'; els.btnFit.classList.add('is-active'); els.btnFocus.classList.remove('is-active'); updateTransform(false); });
+      els.btnFocus.addEventListener('click', () => { state.viewMode = 'focus'; els.btnFocus.classList.add('is-active'); els.btnFit.classList.remove('is-active'); updateTransform(false); });
+      els.btnFollow.addEventListener('click', () => {
+        state.followCursor = !state.followCursor;
+        els.btnFollow.classList.toggle('is-active', state.followCursor);
+        els.btnFollow.textContent = state.followCursor ? '追従 ON' : '追従 OFF';
+        state.followCursor ? syncActive(false) : renderPage(true);
+      });
+      els.btnPrev.addEventListener('click', () => { if (state.followCursor) { state.followCursor = false; els.btnFollow.classList.remove('is-active'); els.btnFollow.textContent = '追従 OFF'; } state.currentPageIndex--; renderPage(false); });
+      els.btnNext.addEventListener('click', () => { if (state.followCursor) { state.followCursor = false; els.btnFollow.classList.remove('is-active'); els.btnFollow.textContent = '追従 OFF'; } state.currentPageIndex++; renderPage(false); });
+
+      // Swipe paging
+      let sx = 0, sy = 0, tr = false;
+      els.previewStage.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tr = true; } }, { passive: true });
+      els.previewStage.addEventListener('touchend', (e) => {
+        if (!tr || e.changedTouches.length !== 1) return; tr = false;
+        const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          if (state.followCursor) { state.followCursor = false; els.btnFollow.classList.remove('is-active'); els.btnFollow.textContent = '追従 OFF'; }
+          state.currentPageIndex += dx > 0 ? 1 : -1;
+          renderPage(false);
+        }
+      }, { passive: true });
+
+      // Splitter drag
+      let drag = false;
+      const startD = (e) => { drag = true; e.preventDefault(); };
+      const moveD = (e) => {
+        if (!drag) return;
+        const pt = e.touches ? e.touches[0] : e;
+        const r = els.workspace.getBoundingClientRect();
+        const pct = window.innerWidth >= 760 ? ((r.right - pt.clientX) / r.width) * 100 : ((pt.clientY - r.top) / r.height) * 100;
+        state.previewRatio = Math.max(24, Math.min(72, Math.round(pct)));
+        els.workspace.style.setProperty('--preview-ratio', state.previewRatio + '%');
+        updateTransform(true);
+      };
+      const endD = () => { drag = false; updateTransform(false); };
+      els.splitter.addEventListener('mousedown', startD);
+      els.splitter.addEventListener('touchstart', startD, { passive: false });
+      window.addEventListener('mousemove', moveD);
+      window.addEventListener('touchmove', moveD, { passive: false });
+      window.addEventListener('mouseup', endD);
+      window.addEventListener('touchend', endD);
+
+      // Modals
+      $('btn-menu').addEventListener('click', () => { els.inputFilename.value = state.filename; els.menuModal.hidden = false; });
+      $('btn-settings').addEventListener('click', () => { syncSettingsUI(); els.settingsModal.hidden = false; });
+      document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => $(b.dataset.close).hidden = true));
+      document.querySelectorAll('.modal-backdrop').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; }));
+
+      $('btn-new').addEventListener('click', () => { els.menuModal.hidden = true; state.filename = '無題.txt'; state.text = '　'; els.docTitle.textContent = state.filename; els.editor.value = state.text; onChanged(true); els.editor.focus(); });
+      $('btn-sample').addEventListener('click', () => { els.menuModal.hidden = true; state.filename = '雨待ちの停車場.txt'; state.text = SAMPLE_TEXT; els.docTitle.textContent = state.filename; els.editor.value = state.text; state.currentPageIndex = 0; onChanged(true); toast('サンプルを読み込みました'); });
+      $('btn-open').addEventListener('click', () => { els.menuModal.hidden = true; els.fileInput.click(); });
+      els.fileInput.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => { state.filename = f.name; state.text = String(r.result || ''); els.docTitle.textContent = f.name; els.editor.value = state.text; state.currentPageIndex = 0; onChanged(true); toast(`${f.name} を読込`); };
+        r.readAsText(f, 'utf-8'); e.target.value = '';
+      });
+      $('btn-save').addEventListener('click', () => {
+        els.menuModal.hidden = true;
+        const fn = (els.inputFilename.value.trim() || state.filename);
+        state.filename = fn.endsWith('.txt') ? fn : fn + '.txt';
+        els.docTitle.textContent = state.filename;
+        const blob = new Blob([state.text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = state.filename; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast(`${state.filename} を書出`);
+      });
+      $('btn-print-pdf').addEventListener('click', () => {
+        els.menuModal.hidden = true;
+        const s = state.settings;
+        const tw = Number(s.widthMm) + (Number(s.bleedMm) || 0) * 2;
+        const th = Number(s.heightMm) + (Number(s.bleedMm) || 0) * 2;
+        if (!printStyleEl) { printStyleEl = document.createElement('style'); document.head.appendChild(printStyleEl); }
+        printStyleEl.textContent = `@page { size: ${tw}mm ${th}mm; margin: 0; }`;
+        els.printRoot.innerHTML = '';
+        for (const p of state.pages) els.printRoot.appendChild(buildPageEl(p, s, true, -1));
+        setTimeout(() => { try { window.print(); } catch (_) { toast('印刷ダイアログを開けませんでした'); } }, 60);
+      });
+      $('btn-pixiv').addEventListener('click', () => {
+        els.menuModal.hidden = true;
+        els.pixivOutput.value = convertAozoraToPixiv(state.text);
+        els.pixivModal.hidden = false;
+      });
+      $('btn-copy-pixiv').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(els.pixivOutput.value); }
+        catch (_) { els.pixivOutput.select(); document.execCommand('copy'); }
+        toast('pixiv記法をコピーしました');
+      });
+
+      // Settings events
+      $('opt-preset').addEventListener('change', (e) => {
+        const p = PRESETS[e.target.value]; if (!p) return;
+        state.settings = Object.assign({}, state.settings, p, { presetId: p.id });
+        syncSettingsUI(); onChanged(false);
+      });
+      [['opt-chars','charsPerLine'],['opt-lines','linesPerPage'],['opt-fontsize','fontSizePt'],['opt-lineadv','lineAdvanceMm'],['opt-m-top','marginTopMm'],['opt-m-bottom','marginBottomMm'],['opt-m-inner','marginInnerMm'],['opt-m-outer','marginOuterMm'],['opt-bleed','bleedMm'],['opt-startpage','startPage']].forEach(([id,k]) => {
+        $(id).addEventListener('change', (e) => { const v = Number(e.target.value); if (!Number.isNaN(v)) { state.settings[k] = v; onChanged(false); } });
+      });
+      [['opt-font','fontFamily'],['opt-kinsoku','kinsokuMode']].forEach(([id,k]) => $(id).addEventListener('change', (e) => { state.settings[k] = e.target.value; onChanged(false); }));
+      [['opt-show-nombre','showNombre'],['opt-show-guides','showGuides'],['opt-show-bleed','showBleed'],['opt-heading-break','headingPageBreak'],['opt-auto-tcy','autoTcy'],['opt-auto-indent','autoIndent'],['opt-auto-bracket','autoCloseBracket'],['opt-half-space','halfSpaceToFull']].forEach(([id,k]) => $(id).addEventListener('change', (e) => { state.settings[k] = e.target.checked; onChanged(false); }));
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>
